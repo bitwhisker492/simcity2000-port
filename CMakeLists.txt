@@ -29,7 +29,7 @@ add_library(sc2k_audio src/audio/midi.cpp src/audio/audio.cpp src/audio/music_ba
 target_include_directories(sc2k_audio PUBLIC src)
 # optional FluidSynth backend (LGPL, linked dynamically): brew install fluid-synth
 find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
+if(PkgConfig_FOUND AND NOT SC2K_VITA)   # the Vita has no FluidSynth: the built-in synthesizer plays the music
   pkg_check_modules(FLUIDSYNTH QUIET IMPORTED_TARGET fluidsynth)
 endif()
 if(FLUIDSYNTH_FOUND)
@@ -77,7 +77,7 @@ if(SDL3_FOUND)
     target_link_libraries(sc2k-app PRIVATE ScePower_stub SceIofilemgr_stub pthread)
   endif()
   # FreeType (brew install freetype): the newspaper draws Times New Roman from the system's fonts
-  if(PkgConfig_FOUND)
+  if(PkgConfig_FOUND AND NOT SC2K_VITA)
     pkg_check_modules(FREETYPE2 QUIET IMPORTED_TARGET freetype2)
   endif()
   if(FREETYPE2_FOUND)
