@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
-project(simcity2000_port LANGUAGES CXX)
+# PlayStation Vita: configure with the VitaSDK toolchain (see vita/README.md)
+#   cmake -S . -B build-vita -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+project(simcity2000_port LANGUAGES C CXX)
+if(VITA OR CMAKE_CXX_COMPILER MATCHES "arm-vita-eabi")
+  set(SC2K_VITA ON)
+  include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -34,13 +40,16 @@ else()
   message(STATUS "FluidSynth not found: only the built-in synthesizer (brew install fluid-synth)")
 endif()
 
+if(NOT SC2K_VITA)
 add_executable(sc2k-audio tools/sc2k_audio.cpp)
 target_link_libraries(sc2k-audio PRIVATE sc2k_audio)
+endif()
 
 add_library(sc2k_render src/resources/winhelp.cpp src/scurk/mif.cpp src/scurk/object_set.cpp src/render/map_renderer.cpp src/render/png.cpp src/resources/sprite_archive.cpp src/resources/bmp.cpp)
 target_link_libraries(sc2k_render PUBLIC sc2k_sim)
 target_compile_options(sc2k_render PRIVATE -Wall -Wextra -Wpedantic)
 
+if(NOT SC2K_VITA)
 add_executable(sc2k-resources tools/sc2k_resources.cpp)
 target_link_libraries(sc2k-resources PRIVATE sc2k_sim)
 
@@ -55,6 +64,7 @@ target_link_libraries(sc2k-sim PRIVATE sc2k_sim)
 
 add_executable(sc2k-verify tools/sc2k_verify.cpp)
 target_link_libraries(sc2k-verify PRIVATE sc2k_sim)
+endif()
 
 # Interactive application (SDL3, from Homebrew `sdl3`)
 find_package(SDL3 QUIET CONFIG)
@@ -62,6 +72,10 @@ if(SDL3_FOUND)
   add_executable(sc2k-app src/app/main.cpp src/app/game_ui.cpp src/app/help_viewer.cpp src/app/tool_catalog.cpp src/app/budget_window.cpp src/app/icons.cpp src/app/info_windows.cpp src/app/file_browser.cpp src/app/scurk/editors.cpp src/app/scurk/prompt.cpp src/app/scurk/sprite_view.cpp src/app/scurk/pick_copy.cpp src/app/scurk/paint.cpp src/app/scurk/place_print.cpp src/app/city_windows.cpp src/app/title_screen.cpp src/app/menu_bar.cpp src/app/ft_text.cpp src/audio/audio_device.cpp)
   target_include_directories(sc2k-app PRIVATE src)
   target_link_libraries(sc2k-app PRIVATE sc2k_render sc2k_audio sc2k_ui SDL3::SDL3)
+  if(SC2K_VITA)
+    target_sources(sc2k-app PRIVATE src/platform/vita.cpp)
+    target_link_libraries(sc2k-app PRIVATE ScePower_stub SceIofilemgr_stub pthread)
+  endif()
   # FreeType (brew install freetype): the newspaper draws Times New Roman from the system's fonts
   if(PkgConfig_FOUND)
     pkg_check_modules(FREETYPE2 QUIET IMPORTED_TARGET freetype2)
@@ -74,6 +88,26 @@ if(SDL3_FOUND)
   endif()
 else()
   message(STATUS "SDL3 not found: sc2k-app not built (brew install sdl3)")
+endif()
+
+if(SC2K_VITA)
+  if(NOT TARGET sc2k-app)
+    message(FATAL_ERROR "SDL3 for the Vita was not found: build and install it into $VITASDK/arm-vita-eabi (see vita/README.md)")
+  endif()
+  set(VITA_APP_NAME "SC2K Port")
+  set(VITA_TITLEID "SCKP02000")
+  set(VITA_VERSION "01.00")
+  # UNSAFE: the game reads the player's files from ux0:data, outside the application's sandbox
+  vita_create_self(eboot.bin sc2k-app UNSAFE)
+  vita_create_vpk(sc2k-vita.vpk ${VITA_TITLEID} eboot.bin
+    VERSION ${VITA_VERSION}
+    NAME ${VITA_APP_NAME}
+    FILE ${CMAKE_SOURCE_DIR}/vita/sce_sys/icon0.png sce_sys/icon0.png
+         ${CMAKE_SOURCE_DIR}/vita/sce_sys/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
+         ${CMAKE_SOURCE_DIR}/vita/sce_sys/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
+         ${CMAKE_SOURCE_DIR}/vita/sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
+  )
+  return()   # no tests on the console
 endif()
 
 enable_testing()
@@ -90,6 +124,9 @@ endif()
 
 # Dev-only differential testing against the original binary (needs Homebrew `unicorn`, GPL-2.0; never shipped).
 option(SC2K_BUILD_EMU "Build the Unicorn-based differential-testing tools" ON)
+if(SC2K_VITA)
+  set(SC2K_BUILD_EMU OFF)
+endif()
 if(SC2K_BUILD_EMU)
   find_library(UNICORN_LIB unicorn HINTS /opt/homebrew/lib /usr/local/lib)
   find_path(UNICORN_INC unicorn/unicorn.h HINTS /opt/homebrew/include /usr/local/include)

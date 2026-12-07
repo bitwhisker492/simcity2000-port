@@ -28,6 +28,9 @@ TextRenderer::TextRenderer(SDL_Renderer* r) : r_(r) {
     lib_ = lib;
     std::vector<std::string> candidates;
     if (const char* e = std::getenv("SC2K_FONT")) candidates.push_back(e);
+#ifdef __vita__
+    candidates.push_back("ux0:data/sc2k-port/fonts/times.ttf");   // optional: any serif TrueType font for the newspaper
+#endif
     for (const char* p : {"/System/Library/Fonts/Supplemental/Times New Roman.ttf", "/Library/Fonts/Times New Roman.ttf", "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
                           "/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
                           "/System/Library/Fonts/Supplemental/Georgia.ttf", "/System/Library/Fonts/Times.ttc"})
@@ -36,7 +39,7 @@ TextRenderer::TextRenderer(SDL_Renderer* r) : r_(r) {
         FT_Face f = nullptr;
         if (FT_New_Face(lib, c.c_str(), 0, &f) == 0) { face_ = f; break; }
     }
-    for (const char* p : {"/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf", "/Library/Fonts/Times New Roman Bold.ttf", "/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"}) {
+    for (const char* p : {"ux0:data/sc2k-port/fonts/timesbd.ttf", "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf", "/Library/Fonts/Times New Roman Bold.ttf", "/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"}) {
         FT_Face f = nullptr;
         if (FT_New_Face(lib, p, 0, &f) == 0) { faceBold_ = f; break; }
     }

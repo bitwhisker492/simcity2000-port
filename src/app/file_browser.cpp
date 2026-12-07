@@ -21,7 +21,11 @@ void FileBrowser::open(const std::string& title, const std::string& dir, const s
 void FileBrowser::refresh() {
     entries_.clear();
     std::error_code ec;
+#ifdef __vita__
+    if (dir_.find('/') != std::string::npos) entries_.push_back({"..", true});   // "ux0:" is the top: no ".." above "ux0:data"
+#else
     if (fs::path(dir_).has_parent_path() && fs::path(dir_) != fs::path(dir_).root_path()) entries_.push_back({"..", true});
+#endif
     std::vector<Entry> dirs, files;
     for (const auto& e : fs::directory_iterator(dir_, fs::directory_options::skip_permission_denied, ec)) {
         const std::string n = e.path().filename().string();

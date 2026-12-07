@@ -22,3 +22,6 @@ build/
 __pycache__/
 .venv/
 *.bak
+.sdl3-src/
+build-sdl3/
+build-vita/

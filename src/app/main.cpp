@@ -25,6 +25,9 @@
 #include "save/error.h"
 #include "simulation/clock.h"
 #include "simulation/simulation.h"
+#ifdef __vita__
+#include "platform/vita.h"
+#endif
 
 using namespace sc2k;
 
@@ -61,6 +64,10 @@ struct Args {
 Args parse(int argc, char** argv) {
     Args a;
     a.dir = argc > 1 ? argv[1] : (std::getenv("SC2K_DATA_PATH") ? std::getenv("SC2K_DATA_PATH") : "");
+#ifdef __vita__
+    if (a.dir.empty()) a.dir = vita::kDataDir;   // launched from the LiveArea: no arguments
+    a.width = vita::kScreenW; a.height = vita::kScreenH;
+#endif
     for (int i = 2; i < argc; ++i) {
         const std::string s = argv[i];
         if (s == "--screenshot" && i + 1 < argc) a.shot = argv[++i];
@@ -88,8 +95,19 @@ SDL_Keycode keyByName(const std::string& n) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef __vita__
+    vita::init();
+    vita::Input vitaInput;
+#endif
     const Args args = parse(argc, argv);
     if (args.dir.empty()) { std::fprintf(stderr, "usage: sc2k-app <SC2K game dir> [city.sc2] [--screenshot out.png] [--do \"...\"]\n"); return 2; }
+#ifdef __vita__
+    if (FILE* f = std::fopen((args.dir + "/SIMCITY.EXE").c_str(), "rb")) std::fclose(f);
+    else {
+        vita::fatal("SimCity 2000 files not found.\n\nCopy your Windows 95 installation of SimCity 2000 (SIMCITY.EXE, BITMAPS, CITIES, SOUNDS ...) to:\n" + args.dir);
+        return 1;
+    }
+#endif
     try {
         const std::string cityPath = args.city.empty() ? args.dir + "/CITIES/NYC.SC2" : args.city;
         CityFile city = CityFile::load(cityPath);
@@ -160,7 +178,12 @@ int main(int argc, char** argv) {
             target = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_ARGB8888);
             sdlr = target ? SDL_CreateSoftwareRenderer(target) : nullptr;
         } else {
+#ifdef __vita__
+            window = SDL_CreateWindow("SimCity 2000 (port)", width, height, SDL_WINDOW_FULLSCREEN);
+            vitaInput.open();
+#else
             window = SDL_CreateWindow("SimCity 2000 (port)", width, height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+#endif
             sdlr = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
         }
         if (!sdlr) { std::fprintf(stderr, "SDL window/renderer: %s\n", SDL_GetError()); return 1; }
@@ -180,6 +203,12 @@ int main(int argc, char** argv) {
         bool running = true;
         bool ctrl = false;
 
+        auto present = [&] {   // the Vita draws its cursor over every frame
+#ifdef __vita__
+            if (window) vitaInput.drawCursor(sdlr, scaleX);
+#endif
+            SDL_RenderPresent(sdlr);
+        };
         std::function<void()> setupCityBridge, blankCity;
         bool cityStarted = false, effectsBefore = true;   // Place & Print: its city exists / the game's sound option before the editors
         auto renderFrame = [&] {
@@ -205,14 +234,14 @@ int main(int argc, char** argv) {
                 SDL_SetRenderDrawColor(sdlr, 8, 12, 24, 255);
                 SDL_RenderClear(sdlr);
                 editors->draw(sdlr, lw, lh);
-                SDL_RenderPresent(sdlr);
+                present();
                 return;
             }
             if (titleScreen.active) {   // title screen and pickers replace the game view
                 SDL_SetRenderDrawColor(sdlr, 8, 12, 24, 255);
                 SDL_RenderClear(sdlr);
                 titleScreen.draw(sdlr, lw, lh);
-                SDL_RenderPresent(sdlr);
+                present();
                 return;
             }
             const int mw = ui.mapW(), mh = ui.mapH();   // the map framebuffer: logical size / zoom magnification
@@ -233,7 +262,7 @@ int main(int argc, char** argv) {
             SDL_RenderTexture(sdlr, tex, nullptr, &dst);
             ui.draw(sdlr);
             if (editorsActive()) editors->draw(sdlr, lw, lh);   // Place & Print: the SCURK menu and status line over the map view
-            SDL_RenderPresent(sdlr);
+            present();
         };
 
         auto loadGame = [&](const std::string& path) {
@@ -341,8 +370,21 @@ int main(int argc, char** argv) {
                 scaleX = static_cast<float>(pw) / static_cast<float>(ww) / uiScale;
                 scaleY = static_cast<float>(ph) / static_cast<float>(wh) / uiScale;
             }
+#ifdef __vita__
+            int vitaPanX = 0, vitaPanY = 0;
+            {   // the gamepad becomes mouse / keyboard events in SDL's queue
+                static Uint64 lastInput = SDL_GetTicks();
+                const Uint64 t = SDL_GetTicks();
+                const bool menuMode = titleScreen.active || ui.inputCaptured() || (editorsActive() && !ui.cityEditing());
+                vitaInput.update(t - lastInput, menuMode, vitaPanX, vitaPanY);
+                lastInput = t;
+            }
+#endif
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
+#ifdef __vita__
+                vitaInput.handleEvent(e);
+#endif
                 if (editorsActive() && e.type != SDL_EVENT_QUIT) {   // the resource editors take every input event
                     const int ex = static_cast<int>(e.button.x * scaleX), ey = static_cast<int>(e.button.y * scaleY);
                     switch (e.type) {
@@ -395,6 +437,10 @@ int main(int argc, char** argv) {
                 if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) cam.scrollX -= pan;
                 if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) cam.scrollY += pan;
                 if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) cam.scrollY -= pan;
+#ifdef __vita__
+                cam.scrollX += vitaPanX;
+                cam.scrollY += vitaPanY;
+#endif
             }
 
             {   // the file browser of the title screen needs typed text
@@ -515,8 +561,14 @@ int main(int argc, char** argv) {
         }
 
         while (running) step();
+#ifdef __vita__
+        vitaInput.close();
+#endif
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "error: %s\n", ex.what());
+#ifdef __vita__
+        vita::fatal(std::string("Error: ") + ex.what() + "\n\nSee " + vita::kPortDir + "/log.txt");
+#endif
         return 1;
     }
     return 0;

@@ -1,0 +1,30 @@
+# Builds the PlayStation Vita package on GitHub's servers: no SDK needed on your PC.
+# The VPK is attached to each run (Actions tab > the run > Artifacts > sc2k-vita).
+name: PS Vita build
+
+on:
+  push:
+    branches: [vita]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  vita:
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - name: Tools
+        run: |
+          if command -v apk >/dev/null; then apk add --no-cache cmake make git python3 bash; fi
+          if command -v apt-get >/dev/null; then apt-get update && apt-get install -y cmake make git python3; fi
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh vita/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sc2k-vita
+          path: |
+            build-vita/sc2k-vita.vpk
+            build-vita/eboot.bin

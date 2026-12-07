@@ -25,7 +25,10 @@ void mkdirs(const std::string& p) {
 std::string AudioSettings::settingsPath() {
     const char* home = std::getenv("HOME");
     std::string base;
-#ifdef __APPLE__
+#if defined(__vita__)
+    (void)home;
+    return "ux0:data/sc2k-port/settings.ini";   // saved cities go to ux0:data/sc2k-port/saves
+#elif defined(__APPLE__)
     base = std::string(home ? home : ".") + "/Library/Application Support";
 #else
     if (const char* x = std::getenv("XDG_CONFIG_HOME")) base = x; else base = std::string(home ? home : ".") + "/.config";
@@ -72,9 +75,13 @@ std::vector<std::string> AudioSettings::discoverSoundfonts(const std::string& ex
                 std::string low = n;
                 std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return std::tolower(c); });
                 if (low.size() > 4 && low.compare(low.size() - 4, 4, ".sf2") == 0) {
-                    char real[4096];
                     const std::string full = d + "/" + n;
+#ifdef __vita__
+                    found.push_back(full);   // no realpath() in the Vita's C library
+#else
+                    char real[4096];
                     found.push_back(realpath(full.c_str(), real) ? std::string(real) : full);
+#endif
                 }
             }
             closedir(dir);
