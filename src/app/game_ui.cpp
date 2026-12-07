@@ -481,12 +481,14 @@ bool GameUi::keyDown(SDL_Keycode k, bool ctrl) {
 
 std::string GameUi::registeredOwner() {   // dialog 106 names the registered owner; the original reads the Windows registration, the port uses the login's full name
     std::string name;
+#ifndef __vita__   // the Vita has no user database
     if (const passwd* pw = getpwuid(getuid())) {
         name = pw->pw_gecos ? pw->pw_gecos : "";
         const size_t comma = name.find(',');
         if (comma != std::string::npos) name.resize(comma);
         if (name.empty() && pw->pw_name) name = pw->pw_name;
     }
+#endif
     return name.empty() ? "SimCity player" : name;
 }
 
